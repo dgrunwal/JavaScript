@@ -1,0 +1,29 @@
+
+Depthcharge is a black-and-white submarine simulator arcade video game released in 1977 by Gremlin Industries. The game shows a side view of a section of ocean with a destroyer on the surface and submarines passing beneath it. The player-controlled destroyer can be moved left and right and drop depth charges to destroy the submarines below.
+
+Up to four submarines may be present at any given time, each of which bears a score for destroying it that increases with its depth. Submarines release mines which the player-controlled ship must avoid by moving out of their path by moving the keys.
+
+Features:
+
+Black and white graphics - Authentic retro styling with submarines, destroyer, depth charges, and mines
+All inline SVG - No external images, everything defined in the HTML
+Depth-based scoring - Deeper submarines (10, 20, 30, 50 points) are worth more but move slower
+Up to 4 submarines - Can be on screen simultaneously, moving left and right at different depths
+Mines - Submarines release mines that float upward; you must dodge them!
+Limited depth charges - Start with 20, earn bonus charges for hitting deep subs
+Lives system - 3 lives, lose one when hit by a mine
+Auto-restart - Game restarts after 2 seconds when game over
+
+Controls:
+
+← → Arrow keys to move the destroyer
+SPACE to drop depth charges
+
+Gameplay tips:
+
+Deeper submarines are worth more points but harder to hit
+Watch out for rising mines - move away from them!
+Hitting deep submarines (30+ points) gives you bonus depth charges
+Game ends when you run out of depth charges or lives
+
+The game captures the classic Depth Charge arcade experience with modern HTML5/SVG technology!

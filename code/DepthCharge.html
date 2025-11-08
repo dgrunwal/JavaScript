@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Depth Charge</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(to bottom, #87ceeb, #4682b4);
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+        }
+        #gameContainer {
+            text-align: center;
+        }
+        #gameCanvas {
+            background: linear-gradient(to bottom, #87ceeb 0%, #1e90ff 30%, #006994 100%);
+            border: 4px solid #333;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+        }
+        #hud {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px;
+            color: #fff;
+            font-size: 24px;
+            text-shadow: 2px 2px 4px #000;
+        }
+        #instructions {
+            color: #fff;
+            font-size: 14px;
+            margin-top: 10px;
+            text-shadow: 1px 1px 2px #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="hud">
+            <div>SCORE: <span id="score">0</span></div>
+            <div>LIVES: <span id="lives">3</span></div>
+            <div>DEPTH CHARGES: <span id="charges">20</span></div>
+        </div>
+        <svg id="gameCanvas" width="800" height="600">
+            <defs>
+                <!-- Water surface pattern -->
+                <pattern id="waves" x="0" y="0" width="40" height="10" patternUnits="userSpaceOnUse">
+                    <path d="M0,5 Q10,0 20,5 T40,5" stroke="#fff" stroke-width="1" fill="none" opacity="0.3"/>
+                </pattern>
+                
+                <!-- Destroyer ship -->
+                <g id="destroyer">
+                    <!-- Hull -->
+                    <rect x="0" y="10" width="60" height="15" fill="#333"/>
+                    <polygon points="0,10 10,5 50,5 60,10" fill="#555"/>
+                    <!-- Bridge -->
+                    <rect x="20" y="0" width="20" height="10" fill="#444"/>
+                    <rect x="25" y="-5" width="10" height="5" fill="#666"/>
+                    <!-- Smoke stack -->
+                    <rect x="35" y="-3" width="4" height="8" fill="#888"/>
+                    <!-- Deck details -->
+                    <circle cx="10" cy="17" r="3" fill="#666"/>
+                    <circle cx="50" cy="17" r="3" fill="#666"/>
+                </g>
+                
+                <!-- Submarine (different depths have different colors for scoring) -->
+                <g id="submarine">
+                    <!-- Hull -->
+                    <ellipse cx="25" cy="8" rx="25" ry="8" fill="#2a2a2a"/>
+                    <!-- Conning tower -->
+                    <rect x="20" y="0" width="10" height="8" fill="#1a1a1a"/>
+                    <rect x="22" y="-2" width="6" height="2" fill="#333"/>
+                    <!-- Periscope -->
+                    <line x1="25" y1="-2" x2="25" y2="-8" stroke="#444" stroke-width="1"/>
+                    <circle cx="25" cy="-8" r="1.5" fill="#666"/>
+                    <!-- Propeller -->
+                    <line x1="48" y1="8" x2="52" y2="6" stroke="#333" stroke-width="2"/>
+                    <line x1="48" y1="8" x2="52" y2="10" stroke="#333" stroke-width="2"/>
+                </g>
+                
+                <!-- Depth charge -->
+                <g id="depthCharge">
+                    <circle cx="0" cy="0" r="4" fill="#222"/>
+                    <circle cx="0" cy="0" r="2" fill="#444"/>
+                    <line x1="-2" y1="-4" x2="2" y2="-4" stroke="#666" stroke-width="1"/>
+                </g>
+                
+                <!-- Mine -->
+                <g id="mine">
+                    <circle cx="0" cy="0" r="5" fill="#1a1a1a"/>
+                    <line x1="-7" y1="0" x2="-5" y2="0" stroke="#333" stroke-width="1"/>
+                    <line x1="5" y1="0" x2="7" y2="0" stroke="#333" stroke-width="1"/>
+                    <line x1="0" y1="-7" x2="0" y2="-5" stroke="#333" stroke-width="1"/>
+                    <line x1="0" y1="5" x2="0" y2="7" stroke="#333" stroke-width="1"/>
+                    <line x1="-5" y1="-5" x2="-3.5" y2="-3.5" stroke="#333" stroke-width="1"/>
+                    <line x1="3.5" y1="-3.5" x2="5" y2="-5" stroke="#333" stroke-width="1"/>
+                    <line x1="-5" y1="5" x2="-3.5" y2="3.5" stroke="#333" stroke-width="1"/>
+                    <line x1="3.5" y1="3.5" x2="5" y2="5" stroke="#333" stroke-width="1"/>
+                </g>
+                
+                <!-- Explosion -->
+                <g id="explosion">
+                    <circle cx="0" cy="0" r="15" fill="#ff6600" opacity="0.7"/>
+                    <circle cx="0" cy="0" r="10" fill="#ffaa00" opacity="0.8"/>
+                    <circle cx="0" cy="0" r="5" fill="#ffff00" opacity="0.9"/>
+                </g>
+            </defs>
+            
+            <!-- Water surface -->
+            <rect x="0" y="50" width="800" height="10" fill="url(#waves)"/>
+            <line x1="0" y1="55" x2="800" y2="55" stroke="#1e90ff" stroke-width="2"/>
+            
+            <!-- Game elements container -->
+            <g id="gameElements"></g>
+        </svg>
+        <div id="instructions">← → Arrow Keys to Move | SPACE to Drop Depth Charge | Avoid Rising Mines!</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const gameElements = document.getElementById('gameElements');
+        const scoreDisplay = document.getElementById('score');
+        const livesDisplay = document.getElementById('lives');
+        const chargesDisplay = document.getElementById('charges');
+        
+        let score = 0;
+        let lives = 3;
+        let depthCharges = 20;
+        let gameRunning = true;
+        
+        let destroyer = {
+            x: 370,
+            y: 30,
+            width: 60,
+            height: 25,
+            speed: 4
+        };
+        
+        let submarines = [];
+        let charges = [];
+        let mines = [];
+        let explosions = [];
+        let keys = {};
+        let lastChargeTime = 0;
+        let submarineSpawnTimer = 0;
+        let mineSpawnTimer = 0;
+
+        // Depth levels with scores
+        const depthLevels = [
+            { y: 150, score: 10, speed: 1.5 },
+            { y: 250, score: 20, speed: 1.2 },
+            { y: 350, score: 30, speed: 1.0 },
+            { y: 450, score: 50, speed: 0.8 }
+        ];
+
+        // Initialize game
+        function initGame() {
+            score = 0;
+            lives = 3;
+            depthCharges = 20;
+            scoreDisplay.textContent = score;
+            livesDisplay.textContent = lives;
+            chargesDisplay.textContent = depthCharges;
+            gameRunning = true;
+            submarines = [];
+            charges = [];
+            mines = [];
+            explosions = [];
+            destroyer.x = 370;
+            submarineSpawnTimer = 0;
+            mineSpawnTimer = 0;
+        }
+
+        // Spawn submarine
+        function spawnSubmarine() {
+            if (submarines.length >= 4) return;
+            
+            const depth = depthLevels[Math.floor(Math.random() * depthLevels.length)];
+            const direction = Math.random() > 0.5 ? 1 : -1;
+            
+            submarines.push({
+                x: direction > 0 ? -60 : 860,
+                y: depth.y,
+                width: 50,
+                height: 16,
+                speed: depth.speed * direction,
+                score: depth.score,
+                alive: true
+            });
+        }
+
+        // Draw destroyer
+        function drawDestroyer() {
+            const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+            use.setAttribute('href', '#destroyer');
+            use.setAttribute('x', destroyer.x);
+            use.setAttribute('y', destroyer.y);
+            return use;
+        }
+
+        // Draw submarines
+        function drawSubmarines() {
+            const elements = [];
+            submarines.forEach((sub, index) => {
+                if (sub.alive) {
+                    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+                    use.setAttribute('href', '#submarine');
+                    
+                    if (sub.speed < 0) {
+                        g.setAttribute('transform', `translate(${sub.x + 50}, ${sub.y}) scale(-1, 1)`);
+                    } else {
+                        g.setAttribute('transform', `translate(${sub.x}, ${sub.y})`);
+                    }
+                    
+                    g.appendChild(use);
+                    
+                    // Score label
+                    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    text.setAttribute('x', sub.x + 25);
+                    text.setAttribute('y', sub.y - 10);
+                    text.setAttribute('text-anchor', 'middle');
+                    text.setAttribute('fill', '#fff');
+                    text.setAttribute('font-size', '12');
+                    text.textContent = sub.score;
+                    
+                    elements.push(g);
+                    elements.push(text);
+                }
+            });
+            return elements;
+        }
+
+        // Draw depth charges
+        function drawCharges() {
+            const elements = [];
+            charges.forEach(charge => {
+                const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+                use.setAttribute('href', '#depthCharge');
+                use.setAttribute('x', charge.x);
+                use.setAttribute('y', charge.y);
+                elements.push(use);
+            });
+            return elements;
+        }
+
+        // Draw mines
+        function drawMines() {
+            const elements = [];
+            mines.forEach(mine => {
+                const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+                use.setAttribute('href', '#mine');
+                use.setAttribute('x', mine.x);
+                use.setAttribute('y', mine.y);
+                elements.push(use);
+            });
+            return elements;
+        }
+
+        // Draw explosions
+        function drawExplosions() {
+            const elements = [];
+            explosions.forEach(exp => {
+                if (exp.life > 0) {
+                    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+                    use.setAttribute('href', '#explosion');
+                    use.setAttribute('x', exp.x);
+                    use.setAttribute('y', exp.y);
+                    use.setAttribute('opacity', exp.life / 30);
+                    elements.push(use);
+                }
+            });
+            return elements;
+        }
+
+        // Render
+        function render() {
+            gameElements.innerHTML = '';
+            
+            drawSubmarines().forEach(el => gameElements.appendChild(el));
+            drawCharges().forEach(el => gameElements.appendChild(el));
+            drawMines().forEach(el => gameElements.appendChild(el));
+            drawExplosions().forEach(el => gameElements.appendChild(el));
+            
+            const destroyerEl = drawDestroyer();
+            gameElements.appendChild(destroyerEl);
+        }
+
+        // Create explosion
+        function createExplosion(x, y) {
+            explosions.push({ x, y, life: 30 });
+        }
+
+        // Update game state
+        function update() {
+            if (!gameRunning) return;
+            
+            // Move destroyer
+            if (keys['ArrowLeft'] && destroyer.x > 0) {
+                destroyer.x -= destroyer.speed;
+            }
+            if (keys['ArrowRight'] && destroyer.x < 800 - destroyer.width) {
+                destroyer.x += destroyer.speed;
+            }
+            
+            // Drop depth charge
+            if (keys[' '] && Date.now() - lastChargeTime > 500 && depthCharges > 0) {
+                charges.push({
+                    x: destroyer.x + destroyer.width / 2,
+                    y: destroyer.y + destroyer.height,
+                    speed: 3
+                });
+                depthCharges--;
+                chargesDisplay.textContent = depthCharges;
+                lastChargeTime = Date.now();
+            }
+            
+            // Move depth charges
+            charges = charges.filter(charge => {
+                charge.y += charge.speed;
+                return charge.y < 600;
+            });
+            
+            // Move submarines
+            submarines = submarines.filter(sub => {
+                if (sub.alive) {
+                    sub.x += sub.speed;
+                    return Math.abs(sub.x) < 900;
+                }
+                return false;
+            });
+            
+            // Spawn submarines
+            submarineSpawnTimer++;
+            if (submarineSpawnTimer > 120) {
+                spawnSubmarine();
+                submarineSpawnTimer = 0;
+            }
+            
+            // Submarine shoots mines occasionally
+            mineSpawnTimer++;
+            if (mineSpawnTimer > 80 && submarines.length > 0) {
+                const aliveSubs = submarines.filter(s => s.alive);
+                if (aliveSubs.length > 0 && Math.random() < 0.3) {
+                    const shooter = aliveSubs[Math.floor(Math.random() * aliveSubs.length)];
+                    mines.push({
+                        x: shooter.x + 25,
+                        y: shooter.y,
+                        speed: 1.5
+                    });
+                }
+                mineSpawnTimer = 0;
+            }
+            
+            // Move mines
+            mines = mines.filter(mine => {
+                mine.y -= mine.speed;
+                return mine.y > 50;
+            });
+            
+            // Collision: depth charges vs submarines
+            charges = charges.filter(charge => {
+                let hit = false;
+                submarines.forEach(sub => {
+                    if (sub.alive &&
+                        charge.x >= sub.x && charge.x <= sub.x + sub.width &&
+                        charge.y >= sub.y && charge.y <= sub.y + sub.height) {
+                        sub.alive = false;
+                        hit = true;
+                        score += sub.score;
+                        scoreDisplay.textContent = score;
+                        createExplosion(sub.x + 25, sub.y);
+                        
+                        // Bonus charges for good shots
+                        if (sub.score >= 30) {
+                            depthCharges += 2;
+                            chargesDisplay.textContent = depthCharges;
+                        }
+                    }
+                });
+                return !hit;
+            });
+            
+            // Collision: mines vs destroyer
+            mines = mines.filter(mine => {
+                if (mine.x >= destroyer.x && mine.x <= destroyer.x + destroyer.width &&
+                    mine.y >= destroyer.y && mine.y <= destroyer.y + destroyer.height) {
+                    lives--;
+                    livesDisplay.textContent = lives;
+                    createExplosion(destroyer.x + 30, destroyer.y + 12);
+                    
+                    if (lives <= 0) {
+                        gameRunning = false;
+                    }
+                    return false;
+                }
+                return true;
+            });
+            
+            // Update explosions
+            explosions = explosions.filter(exp => {
+                exp.life--;
+                return exp.life > 0;
+            });
+            
+            // Check game over
+            if (!gameRunning || depthCharges <= 0 && charges.length === 0) {
+                setTimeout(() => {
+                    initGame();
+                }, 2000);
+            }
+            
+            render();
+        }
+
+        // Game loop
+        function gameLoop() {
+            update();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event listeners
+        document.addEventListener('keydown', e => {
+            keys[e.key] = true;
+            if (e.key === ' ') e.preventDefault();
+        });
+        
+        document.addEventListener('keyup', e => {
+            keys[e.key] = false;
+        });
+
+        // Start game
+        initGame();
+        spawnSubmarine();
+        spawnSubmarine();
+        gameLoop();
+    </script>
+</body>
+</html>
